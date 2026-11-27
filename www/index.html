@@ -1311,7 +1311,7 @@ var E = {}; ['m-bg', 'm-layer', 'm-park', 'm-water', 'm-outer', 'm-minor', 'm-ca
 function attr(el, o) { for (var k in o) el.setAttribute(k, o[k]); }
 
 // ---------- state ----------
-function newForm(kind) { return { kind: kind || 'lost', cat: 'Wallet', title: '', desc: '', when: 'Today', photoId: null, photoName: '', uploading: false }; }
+function newForm(kind) { return { kind: kind || 'lost', stolen: false, cat: 'Wallet', title: '', desc: '', when: 'Today', photoId: null, photoName: '', uploading: false }; }
 function newProp() { return { ltype: 'To let', title: '', price: '', beds: '2', desc: '', photoId: null, photoName: '', uploading: false, err: '' }; }
 function newAlert() { return { atype: 'Theft', sev: 'medium', desc: '', err: '' }; }
 function newAd() { return { name: '', cat: 'Shop', tagline: '', contact: '', link: '', photoId: null, photoName: '', uploading: false, err: '' }; }
@@ -1795,7 +1795,7 @@ function submitReport() {
   if (!safetyGate('r' + f.title + f.desc + (f.photoId || ''), f.title + '\n' + f.desc, [f.photoId], submitReport)) return;
   if (f.ident && normId(f.ident).length >= 5 && !f.idHash) { sha256(normId(f.ident)).then(function (h) { f.idHash = h; submitReport(); }, function () { f.ident = ''; submitReport(); }); return; }
   var pub = jitter(pin.lat, pin.lon, isMinor() ? Math.max(1000, radius) : radius * 0.35);
-  var body = { kind: f.kind, cat: f.cat, title: f.title.trim().slice(0, 80), desc: f.desc.trim().slice(0, 600), when: f.when, lat: pub.lat, lon: pub.lon, radius: Math.round(radius), place: place ? place.name : '', createdAt: Date.now(), ownerId: myId, ref: refCode('FF'), photoId: f.photoId || null, status: 'open', idHash: f.idHash || null, prot: isMinor(), sensitive: !!f.sensitive || isMinor(), cc: curCountry().cc, flags: {} };
+  var body = { kind: f.kind, stolen: !!(f.kind === 'lost' && f.stolen), cat: f.cat, title: f.title.trim().slice(0, 80), desc: f.desc.trim().slice(0, 600), when: f.when, lat: pub.lat, lon: pub.lon, radius: Math.round(radius), place: place ? place.name : '', createdAt: Date.now(), ownerId: myId, ref: refCode('FF'), photoId: f.photoId || null, status: 'open', idHash: f.idHash || null, prot: isMinor(), sensitive: !!f.sensitive || isMinor(), cc: curCountry().cc, flags: {} };
   S.posting = true; renderUI();
   saveDoc('reports', body, 'your report', function (doc, local) {
     S.posting = false; if (!doc) { renderUI(); return; }
@@ -2025,7 +2025,7 @@ function mapHtml() {
 }
 function rowHtml(r, showDist) {
   var d = pin ? dist(pin, r) * 1000 : 0, mine = r.ownerId && r.ownerId === myId;
-  return '<button class="rowbtn' + (r.id === S.selId ? ' sel' : '') + '" data-a="open" data-id="' + esc(r.id) + '"><div class="tile ' + (isListing(r) ? 'prop' : r.kind === 'lost' ? 'lost' : 'found') + '">' + catIcon(isListing(r) ? PICON[r.ltype] : r.cat) + '</div><div class="grow" style="display:flex;flex-direction:column;gap:2px"><span class="small b" style="color:' + (isListing(r) ? 'var(--accent)' : r.kind === 'lost' ? 'var(--red-ink)' : 'var(--green-ink)') + ';letter-spacing:.5px">' + esc(isListing(r) ? r.ltype.toUpperCase() : (r.status === 'resolved' ? 'RETURNED' : (r.kind === 'lost' ? 'LOST' : 'FOUND'))) + (mine ? ' · YOURS' : '') + '</span><span class="ell" style="font-weight:700;font-size:15px">' + esc(r.title) + '</span><span class="small muted">' + esc(ago(r.createdAt || Date.now())) + (showDist !== false && pin ? ' · ' + fmt(d) + ' from your pin' : ' · ' + esc(r.place || '')) + '</span></div><span class="muted" style="display:flex">' + svg('chev', 18, 2) + '</span></button>';
+  return '<button class="rowbtn' + (r.id === S.selId ? ' sel' : '') + '" data-a="open" data-id="' + esc(r.id) + '"><div class="tile ' + (isListing(r) ? 'prop' : r.kind === 'lost' ? 'lost' : 'found') + '">' + catIcon(isListing(r) ? PICON[r.ltype] : r.cat) + '</div><div class="grow" style="display:flex;flex-direction:column;gap:2px"><span class="small b" style="color:' + (isListing(r) ? 'var(--accent)' : r.kind === 'lost' ? 'var(--red-ink)' : 'var(--green-ink)') + ';letter-spacing:.5px">' + esc(isListing(r) ? r.ltype.toUpperCase() : kindLabel(r)) + (mine ? ' · YOURS' : '') + '</span><span class="ell" style="font-weight:700;font-size:15px">' + esc(r.title) + '</span><span class="small muted">' + esc(ago(r.createdAt || Date.now())) + (showDist !== false && pin ? ' · ' + fmt(d) + ' from your pin' : ' · ' + esc(r.place || '')) + '</span></div><span class="muted" style="display:flex">' + svg('chev', 18, 2) + '</span></button>';
 }
 function listHtml() {
   var ins = insideList(), nL = ins.filter(function (x) { return x.kind === 'lost'; }).length, nF = ins.length - nL;
@@ -2042,7 +2042,7 @@ function detailHtml() {
   if (!r) return '<div class="pad stack">' + backLink('Back') + '<div class="empty"><div class="b">This post was removed.</div><button class="btn" data-a="back">Back</button></div></div>';
   var L = isListing(r), mine = r.ownerId && r.ownerId === myId, d = pin ? dist(pin, r) * 1000 : null, inC = d != null && d <= radius, closed = L ? r.status === 'closed' : r.status === 'resolved';
   var related = threads.filter(function (t) { return t.reportId === r.id; });
-  var pillTxt = L ? r.ltype.toUpperCase() : (r.status === 'resolved' ? 'RETURNED' : (r.kind === 'lost' ? 'LOST' : 'FOUND'));
+  var pillTxt = L ? r.ltype.toUpperCase() : kindLabel(r);
   var h = '<div class="pad stack" style="gap:14px">' + backLink('Back') +
     imgHtml(r.photoId, 'Photo of ' + r.title, 'photo', r.sensitive) + flagLabel(r) +
     '<div class="row" style="gap:14px"><div class="tile lg ' + (L ? 'prop' : r.kind) + '">' + catIcon(L ? PICON[r.ltype] : r.cat, 34) + '</div><div class="grow" style="display:flex;flex-direction:column;gap:4px"><span class="pill ' + (closed ? 'done' : (L ? 'prop' : r.kind)) + '">' + esc(closed && L ? 'NO LONGER AVAILABLE' : pillTxt) + (mine ? ' · YOURS' : '') + '</span><h2 style="line-height:1.15">' + esc(r.title) + '</h2><span class="small muted">Posted ' + esc(ago(r.createdAt || Date.now())) + ' by ' + esc(r.prot ? 'Protected member' : nameOf(r.ownerId)) + '</span>' + (L ? starsHtml(r.id, !!(db && myId) && !mine) : '') + '</div></div>' +
@@ -2063,12 +2063,13 @@ function detailHtml() {
     var mine2 = threads.filter(function (t) { return t.reportId === r.id && t.otherId === myId; })[0];
     h += '<button class="btn primary big" data-a="msg">' + (mine2 ? 'Open conversation' : (L ? 'Contact the ' + (r.who === 'Agent' ? 'agent' : 'owner') : (r.kind === 'lost' ? 'I found this — message the owner' : 'This is mine — message the finder'))) + '</button>';
   }
+  if (r.stolen && !L) h += '<button class="btn" data-a="police" style="min-height:48px">' + svg('alert', 18, 2.2) + 'Make a police report</button>';
   return h + '<div class="small muted" style="text-align:center">' + (L ? '© Photos and text belong to the ' + (r.who === 'Agent' ? 'agent' : 'owner') + '. All rights reserved. View the property before paying anything. Never send a deposit to hold a viewing.' : 'Meet in a public place. Never pay to get an item back.') + '</div></div>';
 }
 function reportHtml() {
-  var f = S.form, lost = f.kind === 'lost';
+  var f = S.form, lost = f.kind === 'lost', stolen = lost && !!f.stolen;
   return '<div class="pad stack" style="gap:14px">' + backLink('Back to search area') +
-    '<div class="seg" role="radiogroup" aria-label="Report type"><button class="btn' + (lost ? ' lost' : '') + '" role="radio" aria-checked="' + lost + '" data-a="kind" data-k="lost">I lost something</button><button class="btn' + (!lost ? ' found' : '') + '" role="radio" aria-checked="' + !lost + '" data-a="kind" data-k="found">I found something</button></div>' +
+    '<div class="seg three" role="radiogroup" aria-label="Report type"><button class="btn' + (lost && !stolen ? ' lost' : '') + '" role="radio" aria-checked="' + (lost && !stolen) + '" data-a="rtype" data-k="lost">I lost it</button><button class="btn' + (stolen ? ' lost' : '') + '" role="radio" aria-checked="' + stolen + '" data-a="rtype" data-k="stolen">It was stolen</button><button class="btn' + (!lost ? ' found' : '') + '" role="radio" aria-checked="' + !lost + '" data-a="rtype" data-k="found">I found it</button></div>' + (stolen ? '<div class="note" style="font-size:13px">A stolen report shows a red <b>STOLEN</b> flag when anyone checks this serial or IMEI, and you can make a police report after posting.</div>' : '') +
     '<div class="stack" style="gap:8px"><div class="s13" style="font-weight:800">What is it?</div><div class="chips">' + CATS.map(function (c) { return '<button class="chip' + (f.cat === c ? ' on' : '') + '" data-a="cat" data-c="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div></div>' +
     '<label class="field"><span>Short title</span><input id="f-title" maxlength="80" class="' + (S.titleErr ? 'bad' : '') + '" placeholder="e.g. ' + esc(HINTS[f.cat] || '') + '" value="' + esc(f.title) + '">' + (S.titleErr ? '<span class="err">Add a short title so people can recognise it.</span>' : '') + '</label>' +
     '<label class="field"><span>Description <span class="muted" style="font-weight:500">(optional)</span></span><textarea id="f-desc" rows="3" maxlength="600" placeholder="Colour, brand, marks. Keep one detail back so you can check the real owner.">' + esc(f.desc) + '</textarea></label>' +
@@ -2076,7 +2077,7 @@ function reportHtml() {
     '<div class="stack" style="gap:8px"><div class="s13" style="font-weight:800">When?</div><div class="grid3">' + WHENS.map(function (w) { return '<button class="tab' + (f.when === w ? ' on' : '') + '" data-a="when" data-w="' + w + '">' + w + '</button>'; }).join('') + '</div></div>' +
     '<div class="box stack" style="gap:8px"><div class="row" style="justify-content:space-between;align-items:baseline"><span class="s13" style="font-weight:800">Where</span><span class="s13" style="font-weight:800;color:var(--accent)">within <span data-r>' + fmt(radius) + '</span></span></div><div class="b">' + esc(place ? place.name : '') + '</div><input type="range" id="rad2" min="0" max="100" step="0.5" value="' + sliderVal() + '" aria-label="Report area radius">' + '<div class="radrow"><label for="rad-n2">Or type the distance</label><input id="rad-n2" type="number" inputmode="numeric" min="1" step="10" value="' + radTyped() + '"><span>' + (S.dunit === 'mi' ? 'feet' : 'metres') + '</span></div>' + '<div class="small muted" style="line-height:1.45">Tap the map to move the pin. Others see a spot somewhere inside your circle, not your exact pin. You can send the exact pin in a message later.</div></div>' +
     photoField('f-photo', f) +
-    '<button class="btn ' + (lost ? 'red' : 'green') + ' big" data-a="submit"' + (S.posting || f.uploading ? ' disabled' : '') + '>' + (S.posting ? 'Posting…' : (lost ? 'Post lost report' : 'Post found report')) + '</button>' +
+    '<button class="btn ' + (lost ? 'red' : 'green') + ' big" data-a="submit"' + (S.posting || f.uploading ? ' disabled' : '') + '>' + (S.posting ? 'Posting…' : (stolen ? 'Post stolen report' : lost ? 'Post lost report' : 'Post found report')) + '</button>' +
     (db ? '' : '<div class="note warn">Saving is off in this view, so this report stays on your screen only.</div>') + '</div>';
 }
 function photoField(id, f) { return assetsCap ? '<label class="upl">' + svg('cam', 18, 2) + (f.uploading ? 'Uploading…' : (f.photoId ? 'Photo added: ' + esc(f.photoName) : 'Add a photo')) + '<input type="file" id="' + id + '" accept="image/*"></label>' + (f.photoId ? '<img class="photo" src=\"' + esc(blobSrc(f.photoId)) + '\" alt="Your photo">' : '') : ''; }
@@ -2394,7 +2395,7 @@ function renderModal() {
   } else if (m.type === 'imei') {
     h = head('IMEI / serial check', 'Check whether a phone, laptop or bike has been reported lost or found here. The number never leaves your device as text.') +
       '<form id="imeiform" class="stack" style="gap:10px"><label class="field"><span>IMEI or serial number</span><input id="imei-in" inputmode="text" autocomplete="off" placeholder="e.g. 356938035643809" value="' + esc(m.q || '') + '"></label><button class="btn primary big" type="submit"' + (m.busy ? ' disabled' : '') + '>' + (m.busy ? 'Checking…' : 'Check') + '</button></form>' +
-      (m.result ? (m.result.length ? m.result.map(function (r) { return '<div class="note" style="font-size:14px"><b style="color:var(--ink)">Reported ' + (r.kind === 'lost' ? 'LOST' : 'FOUND') + '</b> · ' + esc(r.title) + ' · ' + esc(r.place || '') + ' · ' + esc(ago(r.createdAt || Date.now())) + '<br><button class="btn link" data-a="open" data-id="' + esc(r.id) + '">Open the report</button></div>'; }).join('') : '<div class="note">No report on Find &amp; Found matches this number. Only devices whose owners added the number can be found.</div>') : '');
+      (m.result ? (m.result.length ? m.result.map(function (r) { return '<div class="note" style="font-size:14px"><b style="color:var(--ink)">Reported ' + (r.stolen ? 'STOLEN' : (r.kind === 'lost' ? 'LOST' : 'FOUND')) + '</b> · ' + esc(r.title) + ' · ' + esc(r.place || '') + ' · ' + esc(ago(r.createdAt || Date.now())) + '<br><button class="btn link" data-a="open" data-id="' + esc(r.id) + '">Open the report</button></div>'; }).join('') : '<div class="note">No report on Find &amp; Found matches this number. Only devices whose owners added the number can be found.</div>') : '');
   } else if (m.type === 'tags') {
     if (!db || !myId) h = head('QR tags', 'Stick a QR tag on your keys, bag or laptop. Whoever finds it scans the code and can message you — without seeing your number.') + '<div class="note">Sign in to make tags.</div>' + (window.FFAuth && FFAuth.configured ? '<button class="btn primary" data-a="signin">Sign in with Google</button>' : '');
     else h = head('QR tags', 'Stick a QR tag on your keys, bag or laptop. Whoever finds it scans the code and can message you — without seeing your number.') +
@@ -2520,6 +2521,26 @@ function sha256(text) {
   return crypto.subtle.digest('SHA-256', data).then(function (buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); });
 }
 function normId(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function kindLabel(r) { return r.status === 'resolved' ? 'RETURNED' : (r.stolen ? 'STOLEN' : (r.kind === 'lost' ? 'LOST' : 'FOUND')); }
+function policeReportText(r) {
+  var where = r.place ? ', near ' + r.place : '';
+  return [
+    'FIND & FOUND \u2014 STOLEN PROPERTY REPORT',
+    'Reference: ' + (r.ref || r.id),
+    'Date reported: ' + new Date(r.createdAt || Date.now()).toLocaleString(),
+    '',
+    'Item: ' + (r.cat || 'Item') + ' \u2014 ' + (r.title || ''),
+    'Serial / IMEI: ____________________',
+    '  (write your device number here \u2014 Find & Found keeps only a one-way code for matching, so the number is not stored in readable form)',
+    'Description: ' + (r.desc || '(none given)'),
+    'Reported taken: ' + (r.when || 'unknown') + where,
+    '',
+    'Reported by: ____________________   Phone: ____________________',
+    'Proof of ownership to attach: receipt / box / photos',
+    '',
+    'Prepared with the Find & Found app to help file with the police. Matches found by other users appear in the owner\u2019s Find & Found inbox.'
+  ].join('\n');
+}
 function parseCSV(text) {
   var rows = [], bad = 0;
   String(text || '').split(/\r?\n/).forEach(function (line) {
@@ -2939,6 +2960,7 @@ function setCountry(cc) {
 
 // ---------- extra pop-ups ----------
 var XMODAL = {
+  report: function (m, head) { return head('Police report', 'Copy this, then paste it into a message, email or a document to print. Fill in the blanks before you send it.') + '<textarea id="rep-text" readonly rows="14" style="width:100%;min-width:0;box-sizing:border-box;font:inherit;font-size:13px;line-height:1.5;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--ink);padding:10px">' + esc(m.text) + '</textarea><button class="btn primary big" data-a="copytext">Copy report</button>'; },
   region: regionModalHtml,
   age: function (m, head) { return head('Before you post', 'How old are you? We use this only to protect younger people. It stays on your device.') + '<div class="stack" style="gap:8px"><button class="btn primary big" data-a="ageset" data-v="adult">I’m 18 or older</button><button class="btn big" data-a="ageset" data-v="minor">I’m under 18</button></div><p class="small muted" style="line-height:1.5">Under 18: your name is hidden, photos are blurred, your location is shown less precisely, and phone numbers and links are removed from your messages.</p>'; },
   rules: function (m, head) { return head('Community guidelines', 'Please read and agree before posting.') + guidelinesHtml() + '<p class="small" style="line-height:1.5"><b>Follow the law where you are.</b> No photos or locations of military, government or other restricted places, no personal details of others. <button class="btn link sm" data-a="laws" style="display:inline">Rules &amp; the law</button></p><p class="small muted" style="line-height:1.5">' + esc(DISCLAIMER) + '</p>' + (m.view ? '' : '<button class="btn primary big" data-a="rulesok">I agree</button>'); },
@@ -3955,6 +3977,9 @@ document.addEventListener('click', function (e) {
     case 'delyes': var it2 = itemById(S.selId), id = S.selId; if (db && it2) { db.doc((isListing(it2) ? 'listings/' : 'reports/') + id).delete().then(function () { toast('Deleted.'); S.selId = null; go('map'); }, function (er) { dbErr(er, 'that change'); }); } else { reports = reports.filter(function (x) { return x.id !== id; }); listings = listings.filter(function (x) { return x.id !== id; }); S.selId = null; go('map'); } break;
     case 'aldelyes': if (db && S.selAlert) db.doc('alerts/' + S.selAlert).delete().then(function () { toast('Alert deleted.'); S.selAlert = null; go('map'); }, function (er) { dbErr(er, 'that change'); }); break;
     case 'kind': S.form.kind = b.getAttribute('data-k'); renderUI(); break;
+    case 'rtype': var rtk = b.getAttribute('data-k'); if (rtk === 'found') { S.form.kind = 'found'; S.form.stolen = false; } else { S.form.kind = 'lost'; S.form.stolen = (rtk === 'stolen'); } renderUI(); break;
+    case 'police': var rpr = itemById(S.selId); if (rpr) openModal('report', { text: policeReportText(rpr) }); break;
+    case 'copytext': var ta = document.getElementById('rep-text'); if (ta) { try { ta.focus(); ta.select(); } catch (e) {} if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(function () { toast('Copied.'); }, function () { toast('Select the text and copy it.'); }); else toast('Select the text and copy it.'); } break;
     case 'cat': S.form.cat = b.getAttribute('data-c'); renderUI(); break;
     case 'when': S.form.when = b.getAttribute('data-w'); renderUI(); break;
     case 'submit': submitReport(); break;
