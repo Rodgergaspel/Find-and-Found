@@ -47,6 +47,20 @@
   };
   window.FFAuth.signOut = function () { return auth.signOut().then(function () { location.reload(); }); };
 
+  // ---- phone-number sign-in (SMS code) ----
+  window.FFAuth.phoneStart = function (phone, containerId) {
+    if (!ready) return Promise.reject(new Error('not-configured'));
+    try {
+      if (window._ffRc) { try { window._ffRc.clear(); } catch (e) {} window._ffRc = null; }
+      window._ffRc = new firebase.auth.RecaptchaVerifier(containerId || 'recaptcha-holder', { size: 'invisible' });
+    } catch (e) { return Promise.reject(e); }
+    return auth.signInWithPhoneNumber(phone, window._ffRc).then(function (conf) { window._ffConf = conf; return true; });
+  };
+  window.FFAuth.phoneConfirm = function (code) {
+    if (!window._ffConf) return Promise.reject(new Error('auth/no-pending'));
+    return window._ffConf.confirm(code).then(function () { location.reload(); });
+  };
+
   // ---- error codes the page understands ----
   function mapErr(e) {
     var c = e && e.code || '';

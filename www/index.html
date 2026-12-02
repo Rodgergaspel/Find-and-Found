@@ -1741,7 +1741,11 @@ function matches(q) {
 function goMatch(s) { if (s.none) return; if (s.place || s.gz) S.query = s.title; S.showSug = false; flyTo(s.gz ? describe(s.lat, s.lon, 'manual', { name: s.gz.name, gz: s.gz }) : s.place ? describe(s.lat, s.lon, 'manual', { name: s.place.name }) : describe(s.lat, s.lon, s.link ? 'link' : 'manual')); }
 
 // ---------- data ----------
-function signIn() { if (window.FFAuth && FFAuth.configured) FFAuth.signIn().catch(function () { toast('Sign-in didn’t finish. Try again.'); }); }
+function signIn() { if (window.FFAuth && FFAuth.configured) openModal('login'); else if (window.FFAuth) toast('Sign-in isn’t switched on in this view yet.'); else toast('You’re using Find & Found inside Claude — you’re already signed in with your Claude account.'); }
+function phoneNormalize(v) { v = String(v || '').replace(/[^\d+]/g, ''); if (v.charAt(0) === '0') v = '+254' + v.slice(1); else if (v.slice(0, 3) === '254') v = '+' + v; else if (v.charAt(0) !== '+') v = '+' + v; return v; }
+function phoneErr(e) { var c = (e && e.code) || ''; if (/invalid-phone/.test(c)) return 'That phone number doesn’t look right. Include the country code, e.g. +254.'; if (/missing-phone/.test(c)) return 'Enter your phone number first.'; if (/invalid-verification-code|code-expired/.test(c)) return 'That code didn’t match. Check it, or go back and resend.'; if (/too-many-requests/.test(c)) return 'Too many tries. Wait a little and try again.'; if (/quota-exceeded/.test(c)) return 'The daily SMS limit was reached. Try again later.'; if (/captcha/.test(c)) return 'The security check didn’t pass. Try again, or use Google sign-in.'; return 'Couldn’t send the code. Check the number and try again.'; }
+function phoneSend() { var m = S.modal; if (!m) return; var ph = phoneNormalize((($('ph-in') || {}).value) || ''); if (ph.replace(/\D/g, '').length < 9) { m.err = 'Enter your full phone number, e.g. +254 712 345 678.'; renderModal(); return; } if (!(window.FFAuth && FFAuth.configured)) { m.err = 'Phone sign-in needs the database connected. It isn’t switched on in this view yet.'; renderModal(); return; } m.phone = ph; m.busy = true; m.err = ''; renderModal(); FFAuth.phoneStart(ph, 'recaptcha-holder').then(function () { m.busy = false; m.step = 'code'; m.code = ''; m.err = ''; renderModal(); }, function (e) { m.busy = false; m.err = phoneErr(e); renderModal(); }); }
+function otpVerify() { var m = S.modal; if (!m) return; var c = ((($('otp-in') || {}).value) || '').replace(/\D/g, ''); if (c.length < 6) { m.err = 'Enter the 6-digit code from the SMS.'; renderModal(); return; } m.busy = true; m.err = ''; renderModal(); FFAuth.phoneConfirm(c).then(function () {}, function (e) { m.busy = false; m.err = phoneErr(e); renderModal(); }); }
 function toast(msg) { toastEl.textContent = msg; toastEl.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { toastEl.hidden = true; }, 3800); }
 function dbErr(e, what) {
   var c = e && e.code;
@@ -2960,6 +2964,12 @@ function setCountry(cc) {
 
 // ---------- extra pop-ups ----------
 var XMODAL = {
+  login: function (m, head) {
+    var inApp = !!(window.FFAuth && FFAuth.inApp);
+    if (m.step === 'code') return head('Enter the code', 'We texted a 6-digit code to ' + esc(m.phone || 'your phone') + '.') + '<form id="otpform" class="stack" style="gap:10px"><label class="field"><span>6-digit code</span><input id="otp-in" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" value="' + esc(m.code || '') + '"></label>' + (m.err ? '<div class="note warn">' + esc(m.err) + '</div>' : '') + '<button class="btn primary big" type="submit"' + (m.busy ? ' disabled' : '') + '>' + (m.busy ? 'Checking…' : 'Verify & sign in') + '</button></form><button class="btn link" type="button" data-a="phonestart">Change number or resend</button>';
+    if (m.step === 'phone') return head('Sign in with your phone', 'Enter your number and we’ll text you a 6-digit code.') + '<form id="phoneform" class="stack" style="gap:10px"><label class="field"><span>Phone number</span><input id="ph-in" inputmode="tel" autocomplete="tel" placeholder="+254 712 345 678" value="' + esc(m.phone || '+254 ') + '"></label>' + (m.err ? '<div class="note warn">' + esc(m.err) + '</div>' : '') + '<button class="btn primary big" type="submit"' + (m.busy ? ' disabled' : '') + '>' + (m.busy ? 'Sending…' : 'Send me a code') + '</button></form><div id="recaptcha-holder"></div><button class="btn link" type="button" data-a="loginback">Back</button>';
+    return head('Sign in', 'Keep your posts and messages yours.') + '<div class="stack" style="gap:10px">' + (inApp ? '' : '<button class="btn primary big" type="button" data-a="goog">Continue with Google</button>') + '<button class="btn ' + (inApp ? 'primary ' : '') + 'big" type="button" data-a="phonestart">Use my phone number</button>' + (inApp ? '<p class="small muted" style="margin:0">Google sign-in isn’t available inside the app, so use your phone number.</p>' : '') + '</div>';
+  },
   report: function (m, head) { return head('Police report', 'Copy this, then paste it into a message, email or a document to print. Fill in the blanks before you send it.') + '<textarea id="rep-text" readonly rows="14" style="width:100%;min-width:0;box-sizing:border-box;font:inherit;font-size:13px;line-height:1.5;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--ink);padding:10px">' + esc(m.text) + '</textarea><button class="btn primary big" data-a="copytext">Copy report</button>'; },
   region: regionModalHtml,
   age: function (m, head) { return head('Before you post', 'How old are you? We use this only to protect younger people. It stays on your device.') + '<div class="stack" style="gap:8px"><button class="btn primary big" data-a="ageset" data-v="adult">I’m 18 or older</button><button class="btn big" data-a="ageset" data-v="minor">I’m under 18</button></div><p class="small muted" style="line-height:1.5">Under 18: your name is hidden, photos are blurred, your location is shown less precisely, and phone numbers and links are removed from your messages.</p>'; },
@@ -3273,7 +3283,7 @@ XCLICK.pinok = function () {
 };
 XCLICK.pincancel = function () { S.pickAfter = null; setGrab(false); renderUI(); };
 XCLICK.pfmap = function () { pickOnMap('property'); };
-if (!XCLICK.signin) XCLICK.signin = function () { if (window.FFAuth && FFAuth.configured) FFAuth.signIn(); else toast('You’re using Find & Found inside Claude — you’re already signed in with your Claude account.'); };
+if (!XCLICK.signin) XCLICK.signin = function () { signIn(); };
 XCLICK.catmap = function (b) {
   var l = b.getAttribute('data-l'), names = { lf: 'Lost & Found', prop: 'Property', alerts: 'Alerts' };
   S.layers = { lf: l === 'lf', prop: l === 'prop', alerts: l === 'alerts' }; S.pickAfter = null;
@@ -3899,6 +3909,9 @@ document.addEventListener('click', function (e) {
   switch (a) {
     case 'locate': locate(); break;
     case 'signin': signIn(); break;
+    case 'goog': if (window.FFAuth && FFAuth.configured) FFAuth.signIn().catch(function () { toast('Sign-in didn’t finish. Try again.'); }); break;
+    case 'phonestart': if (S.modal) { S.modal.step = 'phone'; S.modal.phone = S.modal.phone || '+254 '; S.modal.err = ''; renderModal(); } break;
+    case 'loginback': if (S.modal) { S.modal.step = null; S.modal.err = ''; renderModal(); } break;
     case 'signout': if (window.FFAuth) FFAuth.signOut(); break;
     case 'view': setView(b.getAttribute('data-v')); break;
     case 'mclose': closeModal(); break;
@@ -4013,6 +4026,8 @@ document.addEventListener('click', function (e) {
 document.addEventListener('submit', function (e) {
   e.preventDefault();
   var id = e.target.id;
+  if (id === 'phoneform') { phoneSend(); return; }
+  if (id === 'otpform') { otpVerify(); return; }
   if (id === 'helpform') { submitHelp(); return; }
   if (id === 'aiform') { var ain = $('ai-in'); var av = ain ? ain.value : ''; if (ain) ain.value = ''; aiSend(av); return; }
   if (id === 'pfloc') { propLocSearch(); return; }
