@@ -6,8 +6,19 @@
   var CFG = window.FF_FIREBASE_CONFIG || {};
   var ready = !!(CFG.apiKey && CFG.projectId && window.firebase && firebase.initializeApp);
   function none() { return Promise.resolve(null); }
+  // Saves a file the page made (sticker PNG, sticker sheet PDF) with a normal browser download.
+  var DL = {
+    save: function (o) {
+      try {
+        var url = URL.createObjectURL(o.data), el = document.createElement('a');
+        el.href = url; el.download = o.filename || 'findfound-file'; document.body.appendChild(el); el.click();
+        setTimeout(function () { URL.revokeObjectURL(url); el.remove(); }, 4000);
+        return Promise.resolve({ status: 'saved' });
+      } catch (e) { return Promise.reject(e); }
+    }
+  };
   window.FFAuth = { configured: ready, signIn: function () {}, signOut: function () {}, user: null };
-  if (!ready) { window.claude = { use: none }; return; }
+  if (!ready) { window.claude = { use: function (name) { return name === 'downloads' ? Promise.resolve(DL) : none(); } }; return; }
 
   firebase.initializeApp(CFG);
   var auth = firebase.auth(), fs = firebase.firestore();
@@ -35,6 +46,20 @@
     });
   };
   window.FFAuth.signOut = function () { return auth.signOut().then(function () { location.reload(); }); };
+
+  // ---- phone-number sign-in (SMS code) ----
+  window.FFAuth.phoneStart = function (phone, containerId) {
+    if (!ready) return Promise.reject(new Error('not-configured'));
+    try {
+      if (window._ffRc) { try { window._ffRc.clear(); } catch (e) {} window._ffRc = null; }
+      window._ffRc = new firebase.auth.RecaptchaVerifier(containerId || 'recaptcha-holder', { size: 'invisible' });
+    } catch (e) { return Promise.reject(e); }
+    return auth.signInWithPhoneNumber(phone, window._ffRc).then(function (conf) { window._ffConf = conf; return true; });
+  };
+  window.FFAuth.phoneConfirm = function (code) {
+    if (!window._ffConf) return Promise.reject(new Error('auth/no-pending'));
+    return window._ffConf.confirm(code).then(function () { location.reload(); });
+  };
 
   // ---- error codes the page understands ----
   function mapErr(e) {
@@ -122,6 +147,7 @@
     use: function (name) {
       if (name === 'db') return Promise.resolve(DB);
       if (name === 'user') return Promise.resolve(USER);
+      if (name === 'downloads') return Promise.resolve(DL);
       if (name === 'assets') return authReady.then(function (u) { return storage && u ? ASSETS : null; });
       return none();
     }
