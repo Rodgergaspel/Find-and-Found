@@ -464,6 +464,17 @@ html:root[data-ff-theme="brand"]{--bg:#111C21;--panel:#1A2930;--ink:#F3F6F5;--mu
 .mwrap.blurred img{filter:blur(22px) saturate(.6);transform:scale(1.08)}
 .unblur{position:absolute;inset:auto 8px 8px 8px;min-height:36px;border:0;border-radius:10px;background:rgba(11,31,75,.85);color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .alert-item .mwrap img,.cmt .mwrap img{width:100%;max-height:300px;object-fit:cover;display:block}
+.gallery{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-radius:14px}
+.gallery::-webkit-scrollbar{display:none}
+.gallery .gslide{flex:0 0 88%;scroll-snap-align:center;min-width:0}
+.gallery .gslide:only-child{flex-basis:100%}
+.gallery .mwrap{display:block}.gallery .mwrap img{width:100%}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.pthumb{position:relative}
+.pthumb .mwrap img{aspect-ratio:1/1;object-fit:cover;width:100%}
+.pthumb .pdel{position:absolute;top:4px;right:4px;width:26px;height:26px;border:0;border-radius:13px;background:rgba(11,31,75,.9);color:#fff;font-size:17px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.toggle.sm{font-size:11px;gap:4px;margin-top:4px}
+.suspectbox{border:1px solid var(--red,#c62828);background:color-mix(in srgb,var(--red,#c62828) 7%,transparent)}
 .clip{width:100%;max-height:420px;border-radius:12px;background:#000;display:block}
 .blurcv{width:100%;height:auto;border-radius:12px;touch-action:none;cursor:crosshair;background:#000}
 .flagbar{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--amber-ink);background:var(--amber-soft);border-radius:10px;padding:6px 10px;margin-top:4px}
@@ -1311,8 +1322,8 @@ var E = {}; ['m-bg', 'm-layer', 'm-park', 'm-water', 'm-outer', 'm-minor', 'm-ca
 function attr(el, o) { for (var k in o) el.setAttribute(k, o[k]); }
 
 // ---------- state ----------
-function newForm(kind) { return { kind: kind || 'lost', stolen: false, cat: 'Wallet', title: '', desc: '', when: 'Today', photoId: null, photoName: '', uploading: false }; }
-function newProp() { return { ltype: 'To let', title: '', price: '', beds: '2', desc: '', photoId: null, photoName: '', uploading: false, err: '' }; }
+function newForm(kind) { return { kind: kind || 'lost', stolen: false, cat: 'Wallet', title: '', desc: '', when: 'Today', photoId: null, photoName: '', photos: [], _multi: true, uploading: false, suspect: { photoId: null, photoName: '', sensitive: false, clipId: null, clipBusy: '', uploading: false } }; }
+function newProp() { return { ltype: 'To let', title: '', price: '', beds: '2', desc: '', photoId: null, photoName: '', photos: [], _multi: true, uploading: false, err: '' }; }
 function newAlert() { return { atype: 'Theft', sev: 'medium', desc: '', err: '' }; }
 function newAd() { return { name: '', cat: 'Shop', tagline: '', contact: '', link: '', photoId: null, photoName: '', uploading: false, err: '' }; }
 var S = { view: 'sat', phase: 'globe', screen: 'map', mode: 'pin', picking: false, paused: false, style: 'sat', layers: { lf: true, prop: true, alerts: true }, filter: 'all', selId: null, selAlert: null, tid: null, inboxTab: 'msgs', form: newForm(), titleErr: false, posting: false, posted: null, delConfirm: false, locErr: '', query: '', showSug: false, draft: '', focusPt: null, after: null,
@@ -1799,7 +1810,7 @@ function submitReport() {
   if (!safetyGate('r' + f.title + f.desc + (f.photoId || ''), f.title + '\n' + f.desc, [f.photoId], submitReport)) return;
   if (f.ident && normId(f.ident).length >= 5 && !f.idHash) { sha256(normId(f.ident)).then(function (h) { f.idHash = h; submitReport(); }, function () { f.ident = ''; submitReport(); }); return; }
   var pub = jitter(pin.lat, pin.lon, isMinor() ? Math.max(1000, radius) : radius * 0.35);
-  var body = { kind: f.kind, stolen: !!(f.kind === 'lost' && f.stolen), cat: f.cat, title: f.title.trim().slice(0, 80), desc: f.desc.trim().slice(0, 600), when: f.when, lat: pub.lat, lon: pub.lon, radius: Math.round(radius), place: place ? place.name : '', createdAt: Date.now(), ownerId: myId, ref: refCode('FF'), photoId: f.photoId || null, status: 'open', idHash: f.idHash || null, prot: isMinor(), sensitive: !!f.sensitive || isMinor(), cc: curCountry().cc, flags: {} };
+  var body = { kind: f.kind, stolen: !!(f.kind === 'lost' && f.stolen), cat: f.cat, title: f.title.trim().slice(0, 80), desc: f.desc.trim().slice(0, 600), when: f.when, lat: pub.lat, lon: pub.lon, radius: Math.round(radius), place: place ? place.name : '', createdAt: Date.now(), ownerId: myId, ref: refCode('FF'), photoId: f.photoId || null, photos: (f.photos || []).map(function (p) { return { id: p.id, sensitive: !!p.sensitive }; }), status: 'open', idHash: f.idHash || null, prot: isMinor(), sensitive: !!f.sensitive || isMinor(), suspectPhotoId: (f.kind === 'lost' && f.stolen && f.suspect) ? (f.suspect.photoId || null) : null, suspectClipId: (f.kind === 'lost' && f.stolen && f.suspect) ? (f.suspect.clipId || null) : null, cc: curCountry().cc, flags: {} };
   S.posting = true; renderUI();
   saveDoc('reports', body, 'your report', function (doc, local) {
     S.posting = false; if (!doc) { renderUI(); return; }
@@ -1819,7 +1830,7 @@ function submitProp() {
   if (!safetyGate('p' + f.title + f.desc + (f.photoId || ''), f.title + '\n' + f.desc, [f.photoId], submitProp)) return;
   f.err = ''; S.postingProp = true; renderSections();
   var pub = jitter(pin.lat, pin.lon, 120);
-  saveDoc('listings', { ltype: f.ltype, title: f.title.trim().slice(0, 90), price: price, period: PPERIOD[f.ltype], beds: (f.pkind === 'Land' || f.ltype === 'Land') ? 'n/a' : f.beds, desc: f.desc.trim().slice(0, 800), lat: pub.lat, lon: pub.lon, place: place ? place.name : '', createdAt: Date.now(), ownerId: myId, photoId: f.photoId || null, status: 'open', ref: refCode('FFP'), cur: curCountry().cur, cc: curCountry().cc, sensitive: !!f.sensitive, flags: {}, pkind: f.pkind || 'House', who: f.who === 'Agent' ? 'Agent' : 'Owner' }, 'your listing', function (doc, local) {
+  saveDoc('listings', { ltype: f.ltype, title: f.title.trim().slice(0, 90), price: price, period: PPERIOD[f.ltype], beds: (f.pkind === 'Land' || f.ltype === 'Land') ? 'n/a' : f.beds, desc: f.desc.trim().slice(0, 800), lat: pub.lat, lon: pub.lon, place: place ? place.name : '', createdAt: Date.now(), ownerId: myId, photoId: f.photoId || null, photos: (f.photos || []).map(function (p) { return { id: p.id, sensitive: !!p.sensitive }; }), status: 'open', ref: refCode('FFP'), cur: curCountry().cur, cc: curCountry().cc, sensitive: !!f.sensitive, flags: {}, pkind: f.pkind || 'House', who: f.who === 'Agent' ? 'Agent' : 'Owner' }, 'your listing', function (doc, local) {
     S.postingProp = false; if (!doc) { renderSections(); return; }
     if (local) { listings = [doc].concat(listings); toast('Saved on this screen only — saving is off in this view.'); } else toast('Listing posted.');
     S.prop = newProp(); S.showProp = false; renderSections(); kick();
@@ -2047,14 +2058,16 @@ function detailHtml() {
   var L = isListing(r), mine = r.ownerId && r.ownerId === myId, d = pin ? dist(pin, r) * 1000 : null, inC = d != null && d <= radius, closed = L ? r.status === 'closed' : r.status === 'resolved';
   var related = threads.filter(function (t) { return t.reportId === r.id; });
   var pillTxt = L ? r.ltype.toUpperCase() : kindLabel(r);
-  var h = '<div class="pad stack" style="gap:14px">' + backLink('Back') +
-    imgHtml(r.photoId, 'Photo of ' + r.title, 'photo', r.sensitive) + flagLabel(r) +
-    '<div class="row" style="gap:14px"><div class="tile lg ' + (L ? 'prop' : r.kind) + '">' + catIcon(L ? PICON[r.ltype] : r.cat, 34) + '</div><div class="grow" style="display:flex;flex-direction:column;gap:4px"><span class="pill ' + (closed ? 'done' : (L ? 'prop' : r.kind)) + '">' + esc(closed && L ? 'NO LONGER AVAILABLE' : pillTxt) + (mine ? ' · YOURS' : '') + '</span><h2 style="line-height:1.15">' + esc(r.title) + '</h2><span class="small muted">Posted ' + esc(ago(r.createdAt || Date.now())) + ' by ' + esc(r.prot ? 'Protected member' : nameOf(r.ownerId)) + '</span>' + (L ? starsHtml(r.id, !!(db && myId) && !mine) : '') + '</div></div>' +
-    (L ? '<div class="row" style="align-items:baseline;gap:8px"><span style="font-size:24px;font-weight:800;font-variant-numeric:tabular-nums">' + esc(kes(r.price, r.cur)) + '</span><span class="muted s13">' + esc(r.period || '') + '</span></div>' : '') +
-    '<div class="where"><span style="color:var(--green);display:flex">' + svg('pin') + '</span><div style="display:flex;flex-direction:column;gap:2px"><span class="b" style="font-size:14px">' + (L ? esc(r.place || 'Location on map') : (r.kind === 'lost' ? 'Lost' : 'Found') + ' within ' + fmt(r.radius || 300) + ' of ' + esc(r.place || 'this area')) + '</span><span class="small muted">' + (d == null ? '' : (inC ? 'Inside your ' + fmt(radius) + ' circle · ' : 'Outside your circle · ') + 'about ' + fmt(d) + ' from your pin') + '</span>' + (L ? '<a class="small" href="' + gmaps(r.lat, r.lon) + '" target="_blank" rel="noopener">Open area in Google Maps</a>' : '') + '</div></div>' +
+  var loc = '<div class="stack" style="gap:6px"><div class="s13 b">Location of ' + (L ? 'the property' : (r.kind === 'lost' ? 'where it went missing' : 'where it was found')) + '</div>' +
+    '<div class="where"><span style="color:var(--green);display:flex">' + svg('pin') + '</span><div style="display:flex;flex-direction:column;gap:2px"><span class="b" style="font-size:14px">' + (L ? esc(r.place || 'Location on map') : (r.kind === 'lost' ? 'Lost' : 'Found') + ' within ' + fmt(r.radius || 300) + ' of ' + esc(r.place || 'this area')) + '</span><span class="small muted">' + (d == null ? '' : (inC ? 'Inside your ' + fmt(radius) + ' circle · ' : 'Outside your circle · ') + 'about ' + fmt(d) + ' from your pin') + '</span>' + (L ? '<a class="small" href="' + gmaps(r.lat, r.lon) + '" target="_blank" rel="noopener">Open area in Google Maps</a>' : '') + '</div></div></div>';
+  var det = '<div class="stack" style="gap:10px"><div class="s13 b">Posting details</div>' +
     (r.desc ? '<p style="font-size:14px;line-height:1.55;user-select:text;-webkit-user-select:text;white-space:pre-wrap">' + esc(r.desc) + '</p>' : '') + postTools(r) + (r.prot ? '<div class="note">This is a protected post. Phone numbers and links are removed from messages.</div>' : '') +
     (L ? '<div class="grid2"><div class="fact"><span class="small b muted">Type</span><span class="b">' + esc(r.ltype) + ' · ' + esc(pkindOf(r)) + '</span></div><div class="fact"><span class="small b muted">Bedrooms</span><span class="b">' + esc(r.beds || '—') + '</span></div><div class="fact"><span class="small b muted">Reference</span><span class="b">' + esc(r.ref || '—') + '</span></div><div class="fact"><span class="small b muted">Listed</span><span class="b">' + esc(ago(r.createdAt || Date.now())) + '</span></div></div>'
-      : '<div class="grid2"><div class="fact"><span class="small b muted">Category</span><span class="b">' + esc(r.cat) + '</span></div><div class="fact"><span class="small b muted">When</span><span class="b">' + esc(r.when || '—') + '</span></div><div class="fact"><span class="small b muted">Reference</span><span class="b">' + esc(r.ref || '—') + '</span></div><div class="fact"><span class="small b muted">Area</span><span class="b">' + fmt(r.radius || 300) + ' circle</span></div></div>');
+      : '<div class="grid2"><div class="fact"><span class="small b muted">Category</span><span class="b">' + esc(r.cat) + '</span></div><div class="fact"><span class="small b muted">When</span><span class="b">' + esc(r.when || '—') + '</span></div><div class="fact"><span class="small b muted">Reference</span><span class="b">' + esc(r.ref || '—') + '</span></div><div class="fact"><span class="small b muted">Area</span><span class="b">' + fmt(r.radius || 300) + ' circle</span></div></div>') + '</div>';
+  var h = '<div class="pad stack" style="gap:14px">' + backLink('Back') +
+    galleryHtml(r) + flagLabel(r) +
+    '<div class="row" style="gap:14px"><div class="tile lg ' + (L ? 'prop' : r.kind) + '">' + catIcon(L ? PICON[r.ltype] : r.cat, 34) + '</div><div class="grow" style="display:flex;flex-direction:column;gap:4px"><span class="pill ' + (closed ? 'done' : (L ? 'prop' : r.kind)) + '">' + esc(closed && L ? 'NO LONGER AVAILABLE' : pillTxt) + (mine ? ' · YOURS' : '') + '</span><h2 style="line-height:1.15">' + esc(r.title) + '</h2><span class="small muted">Posted ' + esc(ago(r.createdAt || Date.now())) + ' by ' + esc(r.prot ? 'Protected member' : nameOf(r.ownerId)) + '</span>' + (L ? starsHtml(r.id, !!(db && myId) && !mine) : '') + '</div></div>' +
+    (L ? '<div class="row" style="align-items:baseline;gap:8px"><span style="font-size:24px;font-weight:800;font-variant-numeric:tabular-nums">' + esc(kes(r.price, r.cur)) + '</span><span class="muted s13">' + esc(r.period || '') + '</span></div>' : '');
   if (mine) {
     h += '<div class="stack" style="gap:8px"><div class="s13 b">Messages about this</div>' + (related.length ? related.map(threadRow).join('') : '<div class="note">No messages yet. People can message you from this page.</div>') + '</div>';
     if (!closed) h += '<button class="btn green" data-a="resolve" style="min-height:48px">' + svg('check', 18, 2.6) + (L ? 'Mark as taken' : 'Mark as returned') + '</button>';
@@ -2068,6 +2081,13 @@ function detailHtml() {
     h += '<button class="btn primary big" data-a="msg">' + (mine2 ? 'Open conversation' : (L ? 'Contact the ' + (r.who === 'Agent' ? 'agent' : 'owner') : (r.kind === 'lost' ? 'I found this — message the owner' : 'This is mine — message the finder'))) + '</button>';
   }
   if (r.stolen && !L) h += '<button class="btn" data-a="police" style="min-height:48px">' + svg('alert', 18, 2.2) + 'Make a police report</button>';
+  if (mine && r.stolen && !L && (r.suspectPhotoId || r.suspectClipId)) {
+    h += '<div class="box stack suspectbox" style="gap:8px"><div class="s13 b">' + svg('alert', 16, 2.2) + ' Private suspect evidence</div><p class="small muted" style="line-height:1.5">Only you can see this. It is not on the public post. Show it to the police, or save it to hand over on their request.</p>' +
+      (r.suspectPhotoId ? imgHtml(r.suspectPhotoId, 'Suspect evidence', 'photo', r.suspectSensitive) : '') +
+      (r.suspectClipId ? clipHtml(r.suspectClipId) : '') +
+      (r.suspectPhotoId ? '<button class="btn" data-a="suspectsave">' + svg('check', 16, 2.4) + 'Save photo for the police</button>' : '') + '</div>';
+  }
+  h += loc + det;
   return h + '<div class="small muted" style="text-align:center">' + (L ? '© Photos and text belong to the ' + (r.who === 'Agent' ? 'agent' : 'owner') + '. All rights reserved. View the property before paying anything. Never send a deposit to hold a viewing.' : 'Meet in a public place. Never pay to get an item back.') + '</div></div>';
 }
 function reportHtml() {
@@ -2081,7 +2101,8 @@ function reportHtml() {
     '<div class="stack" style="gap:8px"><div class="s13" style="font-weight:800">When?</div><div class="grid3">' + WHENS.map(function (w) { return '<button class="tab' + (f.when === w ? ' on' : '') + '" data-a="when" data-w="' + w + '">' + w + '</button>'; }).join('') + '</div></div>' +
     '<div class="box stack" style="gap:8px"><div class="row" style="justify-content:space-between;align-items:baseline"><span class="s13" style="font-weight:800">Where</span><span class="s13" style="font-weight:800;color:var(--accent)">within <span data-r>' + fmt(radius) + '</span></span></div><div class="b">' + esc(place ? place.name : '') + '</div><input type="range" id="rad2" min="0" max="100" step="0.5" value="' + sliderVal() + '" aria-label="Report area radius">' + '<div class="radrow"><label for="rad-n2">Or type the distance</label><input id="rad-n2" type="number" inputmode="numeric" min="1" step="10" value="' + radTyped() + '"><span>' + (S.dunit === 'mi' ? 'feet' : 'metres') + '</span></div>' + '<div class="small muted" style="line-height:1.45">Tap the map to move the pin. Others see a spot somewhere inside your circle, not your exact pin. You can send the exact pin in a message later.</div></div>' +
     photoField('f-photo', f) +
-    '<button class="btn ' + (lost ? 'red' : 'green') + ' big" data-a="submit"' + (S.posting || f.uploading ? ' disabled' : '') + '>' + (S.posting ? 'Posting…' : (stolen ? 'Post stolen report' : lost ? 'Post lost report' : 'Post found report')) + '</button>' +
+    (stolen ? '<div class="box stack suspectbox" style="gap:8px"><div class="s13 b">' + svg('alert', 16, 2.2) + ' Suspect photo or video <span class="muted" style="font-weight:600">(optional)</span></div><p class="small muted" style="line-height:1.5">This is <b>private</b>. It is never shown on your public post. It stays on your police report only, for you to show or hand to the police. Blur bystanders and children before saving.</p>' + photoField('f-suspect', f.suspect) + clipField('f-suspect-clip', f.suspect) + '</div>' : '') +
+    '<button class="btn ' + (lost ? 'red' : 'green') + ' big" data-a="submit"' + (S.posting || f.uploading || (f.suspect && (f.suspect.uploading || f.suspect.clipBusy)) ? ' disabled' : '') + '>' + (S.posting ? 'Posting…' : (stolen ? 'Post stolen report' : lost ? 'Post lost report' : 'Post found report')) + '</button>' +
     (db ? '' : '<div class="note warn">Saving is off in this view, so this report stays on your screen only.</div>') + '</div>';
 }
 function photoField(id, f) { return assetsCap ? '<label class="upl">' + svg('cam', 18, 2) + (f.uploading ? 'Uploading…' : (f.photoId ? 'Photo added: ' + esc(f.photoName) : 'Add a photo')) + '<input type="file" id="' + id + '" accept="image/*"></label>' + (f.photoId ? '<img class="photo" src=\"' + esc(blobSrc(f.photoId)) + '\" alt="Your photo">' : '') : ''; }
@@ -2541,6 +2562,7 @@ function policeReportText(r) {
     '',
     'Reported by: ____________________   Phone: ____________________',
     'Proof of ownership to attach: receipt / box / photos',
+    ((r.suspectPhotoId || r.suspectClipId) ? 'Suspect ' + (r.suspectPhotoId && r.suspectClipId ? 'photo and video' : r.suspectPhotoId ? 'photo' : 'video') + ' held privately in the owner’s Find & Found app — available to hand to the police on request.' : ''),
     '',
     'Prepared with the Find & Found app to help file with the police. Matches found by other users appear in the owner\u2019s Find & Found inbox.'
   ].join('\n');
@@ -2735,8 +2757,32 @@ function blobSrc(id) {
 function imgHtml(id, alt, cls, blurred) { return id ? '<span class="mwrap' + (blurred ? ' blurred' : '') + '"><img class="' + (cls || '') + '" src="' + esc(blobSrc(id)) + '" alt="' + esc(alt || '') + '" loading="lazy">' + (blurred ? '<button type="button" class="unblur" data-a="unblur">Sensitive photo · tap to view</button>' : '') + '</span>' : ''; }
 function photoField(id, f) {
   if (!db && !assetsCap) return '';
+  if (f._multi) {
+    var ph = f.photos || [];
+    var label = f.uploading ? 'Saving photo…' : (ph.length ? 'Add another photo' : 'Add a photo');
+    var add = '<label class="upl">' + svg('cam', 18, 2) + label + '<input type="file" id="' + id + '" accept="image/*"></label>';
+    var grid = ph.length ? '<div class="pgrid">' + ph.map(function (p, i) {
+      return '<div class="pthumb">' + imgHtml(p.id, 'Photo ' + (i + 1), 'photo', p.sensitive) +
+        '<button type="button" class="pdel" data-a="rmphoto" data-id="' + id + '" data-i="' + i + '" aria-label="Remove photo">×</button>' +
+        '<label class="toggle sm"><input type="checkbox" data-sensi="' + id + '" data-i="' + i + '"' + (p.sensitive ? ' checked' : '') + '> Blur</label></div>';
+    }).join('') + '</div>' : '';
+    return add + grid + (ph.length ? '<p class="small muted">The first photo shows on your post card. Add a few angles so people recognise it.</p>' : '');
+  }
   return '<label class="upl">' + svg('cam', 18, 2) + (f.uploading ? 'Saving photo…' : (f.photoId ? 'Photo added · change' : 'Add a photo')) + '<input type="file" id="' + id + '" accept="image/*"></label>' +
     (f.photoId ? '<div class="stack" style="gap:6px">' + imgHtml(f.photoId, 'Your photo', 'photo') + '<label class="toggle"><input type="checkbox" data-sens="' + id + '"' + (f.sensitive ? ' checked' : '') + '> Blur this photo for viewers until they tap it</label></div>' : '');
+}
+function galleryPhotos(r) {
+  if (r.photos && r.photos.length) return r.photos;
+  if (r.photoId) return [{ id: r.photoId, sensitive: r.sensitive }];
+  return [];
+}
+function galleryHtml(r) {
+  var ph = galleryPhotos(r);
+  if (!ph.length) return '';
+  if (ph.length === 1) return imgHtml(ph[0].id, 'Photo of ' + r.title, 'photo', ph[0].sensitive);
+  return '<div class="gallery">' + ph.map(function (p, i) {
+    return '<div class="gslide">' + imgHtml(p.id, 'Photo ' + (i + 1) + ' of ' + r.title, 'photo', p.sensitive) + '</div>';
+  }).join('') + '</div><div class="small muted" style="text-align:center">' + ph.length + ' photos · swipe to see more</div>';
 }
 function uploadPhoto(file, target) {
   if (!file || !/^image\//.test(file.type || 'image/')) return;
@@ -2774,7 +2820,11 @@ function canvasJpeg(cv, maxBytes) {
 function saveBlurred(m) {
   var cv = $('blurcv'); if (!cv) return; m.drag = null; drawBlurCanvas(m);
   var data = canvasJpeg(cv, 170 * 1024), tg = m.target; tg.uploading = true; closeModal(); renderUI(); renderSections();
-  var done = function (id) { tg.photoId = id; tg.photoName = 'photo'; tg.uploading = false; if (isMinor()) tg.sensitive = true; renderUI(); renderSections(); try { URL.revokeObjectURL(m.url); } catch (x) {} };
+  var done = function (id) {
+    if (tg._multi) { tg.photos = tg.photos || []; tg.photos.push({ id: id, name: 'photo', sensitive: isMinor() }); tg.photoId = tg.photos[0].id; tg.photoName = 'photo'; tg.sensitive = !!tg.photos[0].sensitive; }
+    else { tg.photoId = id; tg.photoName = 'photo'; if (isMinor()) tg.sensitive = true; }
+    tg.uploading = false; renderUI(); renderSections(); try { URL.revokeObjectURL(m.url); } catch (x) {}
+  };
   var fail = function () { tg.uploading = false; renderUI(); renderSections(); toast('The photo couldn’t be saved. Try again or post without it.'); };
   if (!db) { var lid = 'm:local' + Date.now(); mediaCache[lid] = data; done(lid); return; }
   if (assetsCap) { fetch(data).then(function (r) { return r.blob(); }).then(function (b) { return assetsCap.upload(b); }).then(function (a) { done(a.id); }, function () { saveMediaDoc(data, done, fail); }); return; }
@@ -3028,6 +3078,8 @@ function startWorldDb() {
   i18nLoadShared();
 }
 XCLICK = Object.assign(XCLICK, {
+  rmphoto: function (b) { var tg = sensTarget(b.getAttribute('data-id')), i = +b.getAttribute('data-i'); if (tg && tg.photos) { tg.photos.splice(i, 1); tg.photoId = tg.photos[0] ? tg.photos[0].id : null; tg.sensitive = tg.photos[0] ? !!tg.photos[0].sensitive : false; renderUI(); renderSections(); } },
+  suspectsave: function () { var r = itemById(S.selId); if (!r) return; var id = r.suspectPhotoId; if (!id) { toast('No suspect photo on this report.'); return; } if (!downloadsCap) { toast('Long-press or screenshot the photo to save it.'); return; } fetch(blobSrc(id)).then(function (x) { return x.blob(); }).then(function (bl) { downloadsCap.save({ filename: 'findfound-suspect-' + (r.ref || r.id) + '.jpg', data: bl }).then(function (res) { if (res && res.status === 'saved') toast('Saved. Share it only with the police.'); }, function () { toast('Couldn’t save the photo.'); }); }, function () { toast('Couldn’t prepare the photo.'); }); },
   ccset: function (b) { setCountry(b.getAttribute('data-cc')); },
   ageset: function (b) { S.age = b.getAttribute('data-v'); lsSet('ff-age', S.age); if (db && myId) db.doc('data/users/' + myId + '/profile').set({ age: S.age, at: Date.now() }).catch(function () {}); var nx = S.modal && S.modal.next; if (!S.rulesOk) openModal('rules', { next: nx }); else { closeModal(); if (nx) nx(); } },
   rulesok: function () { S.rulesOk = true; lsSet('ff-rules', '1'); var nx = S.modal && S.modal.next; closeModal(); if (nx) nx(); },
@@ -3056,6 +3108,8 @@ XCLICK = Object.assign(XCLICK, {
 var XCHANGE = {
   'al-photo': function (t) { uploadPhoto(t.files && t.files[0], S.alert); },
   'al-clip': function (t) { uploadClip(t.files && t.files[0], S.alert); },
+  'f-suspect': function (t) { if (t.files && t.files[0]) uploadPhoto(t.files[0], S.form.suspect); },
+  'f-suspect-clip': function (t) { if (t.files && t.files[0]) uploadClip(t.files[0], S.form.suspect); },
   'cmt-clip': function (t) { S.cmt = S.cmt || {}; S.cmt.text = (($('cmt-in') || {}).value || S.cmt.text || ''); uploadClip(t.files && t.files[0], S.cmt); },
   'lang-sel': function (t) { S.langAuto = false; setLang(t.value); if (S.modal) renderModal(); },
   'lang-auto': function (t) { S.langAuto = !!t.checked; setLang(S.langAuto ? autoLang(curCountry()) : S.lang); if (S.modal) renderModal(); },
@@ -3067,7 +3121,7 @@ var XINPUT = {
   'hp-phone': function (v) { if (S.helpForm) S.helpForm.phone = v; },
   'cc-q': function (v) { if (S.modal) { S.modal.q = v; var pos = v.length; renderModal(); var el = $('cc-q'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (x) {} } } }
 };
-function sensTarget(id) { return { 'f-photo': S.form, 'p-photo': S.prop, 'ad-photo': S.ad, 'al-photo': S.alert }[id]; }
+function sensTarget(id) { return { 'f-photo': S.form, 'p-photo': S.prop, 'ad-photo': S.ad, 'al-photo': S.alert, 'f-suspect': S.form.suspect }[id]; }
 
 // ---------- property search: deal, kind, price order, location ----------
 var DEALS = ['To let', 'For sale', 'Short stay'];
@@ -4068,6 +4122,7 @@ document.addEventListener('input', function (e) {
 document.addEventListener('change', function (e) {
   var t = e.target;
   if (t.getAttribute && t.getAttribute('data-sens')) { var st = sensTarget(t.getAttribute('data-sens')); if (st) st.sensitive = t.checked; return; }
+  if (t.getAttribute && t.getAttribute('data-sensi')) { var sm = sensTarget(t.getAttribute('data-sensi')), si = +t.getAttribute('data-i'); if (sm && sm.photos && sm.photos[si]) { sm.photos[si].sensitive = t.checked; if (si === 0) sm.sensitive = t.checked; } return; }
   if (XCHANGE[t.id]) { XCHANGE[t.id](t); return; }
   switch (t.id) {
     case 'f-photo': if (t.files && t.files[0]) uploadPhoto(t.files[0], S.form); break;
