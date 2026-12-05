@@ -464,11 +464,13 @@ html:root[data-ff-theme="brand"]{--bg:#111C21;--panel:#1A2930;--ink:#F3F6F5;--mu
 .mwrap.blurred img{filter:blur(22px) saturate(.6);transform:scale(1.08)}
 .unblur{position:absolute;inset:auto 8px 8px 8px;min-height:36px;border:0;border-radius:10px;background:rgba(11,31,75,.85);color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .alert-item .mwrap img,.cmt .mwrap img{width:100%;max-height:300px;object-fit:cover;display:block}
-.gallery{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-radius:14px}
-.gallery::-webkit-scrollbar{display:none}
-.gallery .gslide{flex:0 0 88%;scroll-snap-align:center;min-width:0}
-.gallery .gslide:only-child{flex-basis:100%}
-.gallery .mwrap{display:block}.gallery .mwrap img{width:100%}
+.gallery{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;grid-auto-rows:1fr;max-height:calc((100% - 24px));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:12px;padding-right:2px}
+.gallery{--gcell:clamp(54px,18vw,78px);grid-auto-rows:var(--gcell);max-height:calc(var(--gcell) * 4 + 18px)}
+@media (min-width:820px){.gallery{--gcell:66px}}
+.gallery .gslide{min-width:0}
+.gallery .mwrap{display:block;height:var(--gcell)}
+.gallery .mwrap img{width:100%;height:var(--gcell);object-fit:cover;display:block;border-radius:8px}
+.gallery .mwrap .unblur{inset:auto 4px 4px 4px;min-height:24px;font-size:10px;padding:0 4px}
 .phrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
 .phcell{position:relative}
 .phcell .mwrap img{aspect-ratio:1/1;object-fit:cover;width:100%}
@@ -2782,7 +2784,7 @@ function galleryHtml(r) {
   if (ph.length === 1) return imgHtml(ph[0].id, 'Photo of ' + r.title, 'photo', ph[0].sensitive);
   return '<div class="gallery">' + ph.map(function (p, i) {
     return '<div class="gslide">' + imgHtml(p.id, 'Photo ' + (i + 1) + ' of ' + r.title, 'photo', p.sensitive) + '</div>';
-  }).join('') + '</div><div class="small muted" style="text-align:center">' + ph.length + ' photos · swipe to see more</div>';
+  }).join('') + '</div><div class="small muted" style="text-align:center">' + ph.length + ' photos' + (ph.length > 20 ? ' · scroll for more' : '') + '</div>';
 }
 function uploadPhoto(file, target) {
   if (!file || !/^image\//.test(file.type || 'image/')) return;
