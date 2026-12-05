@@ -469,10 +469,10 @@ html:root[data-ff-theme="brand"]{--bg:#111C21;--panel:#1A2930;--ink:#F3F6F5;--mu
 .gallery .gslide{flex:0 0 88%;scroll-snap-align:center;min-width:0}
 .gallery .gslide:only-child{flex-basis:100%}
 .gallery .mwrap{display:block}.gallery .mwrap img{width:100%}
-.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
-.pthumb{position:relative}
-.pthumb .mwrap img{aspect-ratio:1/1;object-fit:cover;width:100%}
-.pthumb .pdel{position:absolute;top:4px;right:4px;width:26px;height:26px;border:0;border-radius:13px;background:rgba(11,31,75,.9);color:#fff;font-size:17px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.phrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.phcell{position:relative}
+.phcell .mwrap img{aspect-ratio:1/1;object-fit:cover;width:100%}
+.phcell .pdel{position:absolute;top:4px;right:4px;width:26px;height:26px;border:0;border-radius:13px;background:rgba(11,31,75,.9);color:#fff;font-size:17px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
 .toggle.sm{font-size:11px;gap:4px;margin-top:4px}
 .suspectbox{border:1px solid var(--red,#c62828);background:color-mix(in srgb,var(--red,#c62828) 7%,transparent)}
 .clip{width:100%;max-height:420px;border-radius:12px;background:#000;display:block}
@@ -2761,8 +2761,8 @@ function photoField(id, f) {
     var ph = f.photos || [];
     var label = f.uploading ? 'Saving photo…' : (ph.length ? 'Add another photo' : 'Add a photo');
     var add = '<label class="upl">' + svg('cam', 18, 2) + label + '<input type="file" id="' + id + '" accept="image/*"></label>';
-    var grid = ph.length ? '<div class="pgrid">' + ph.map(function (p, i) {
-      return '<div class="pthumb">' + imgHtml(p.id, 'Photo ' + (i + 1), 'photo', p.sensitive) +
+    var grid = ph.length ? '<div class="phrow">' + ph.map(function (p, i) {
+      return '<div class="phcell">' + imgHtml(p.id, 'Photo ' + (i + 1), 'photo', p.sensitive) +
         '<button type="button" class="pdel" data-a="rmphoto" data-id="' + id + '" data-i="' + i + '" aria-label="Remove photo">×</button>' +
         '<label class="toggle sm"><input type="checkbox" data-sensi="' + id + '" data-i="' + i + '"' + (p.sensitive ? ' checked' : '') + '> Blur</label></div>';
     }).join('') + '</div>' : '';
