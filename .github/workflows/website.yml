@@ -33,13 +33,12 @@ jobs:
             echo "Site already live at $URL"; echo "go=no" >> $GITHUB_OUTPUT; exit 0; fi
           echo "go=yes" >> $GITHUB_OUTPUT
 
-  deploy:
+  build:
     needs: check
     if: needs.check.outputs.go == 'yes'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    outputs:
+      artifact_name: ${{ steps.artifact.outputs.name }}
     steps:
       - uses: actions/checkout@v4
       - id: pages
@@ -50,7 +49,21 @@ jobs:
           sed -i "s#__SITE__#${SITE}#g" www/index.html www/llms.txt
           printf 'User-agent: *\nAllow: /\nSitemap: %ssitemap.xml\n' "$SITE" > www/robots.txt
           printf '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>%s</loc><changefreq>daily</changefreq><priority>1.0</priority></url></urlset>\n' "$SITE" > www/sitemap.xml
-      - uses: actions/upload-pages-artifact@v3
-        with: { path: www }
+      - id: artifact
+        run: echo "name=github-pages-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: www
+          name: ${{ steps.artifact.outputs.name }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact_name }}
