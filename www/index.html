@@ -3559,10 +3559,25 @@ function aiSystem() {
     'If a photo is attached, first say what the item is, then search for it. If nothing matches, say so and offer to prepare a report with start_report. Give practical next steps (meet in public, never pay before seeing an item, check IMEI/serial, contact the owner/agent through the app). ' +
     'For emergencies tell them: ' + emergencyLine() + ' Keep replies short (2–5 sentences). Items marked example are demo posts — say so.';
 }
+var PREPARED_HELP = [
+  ['Someone is missing', /\bmissing\s+(person|people|child)\b|\b(person|people|someone|child|son|daughter)\b[^.!?]*\bmissing\b|\bdanger\b|\bemergency\b/i, 'Contact local emergency services if someone is missing or in danger. You can also file a missing-person report in Find & Found.'],
+  ['Check a used phone', /stolen|imei|serial|second.hand|used (device|phone)/i, 'Use the IMEI or serial check before buying a used device. An item can still be stolen even if the check finds no report.'],
+  ['I did not get my code', /code|sign.in|login|verification/i, 'Check the number you entered, then return to sign in to request another code.'],
+  ['I found an ID card', /found|picked up/i, 'Create a found report with the area and a suitable photo. Keep identifying details private so the rightful owner can describe them.'],
+  ['I lost my phone', /lost|missing.*(phone|laptop|item)/i, 'Create a lost report with the location and a photo if you have one. Add the IMEI or serial number in the private identifier field.']
+];
+function sendPreparedHelp(text) {
+  var topic = PREPARED_HELP.find(function (entry) { return entry[0] === text; }) ||
+    PREPARED_HELP.find(function (entry) { return entry[1].test(text); });
+  var answer = topic ? topic[2] : 'Choose a help topic for reporting, checking a used item, signing in or finding a missing person.';
+  if (topic === PREPARED_HELP[0]) answer = emergencyLine() + ' ' + answer;
+  S.ai.msgs.push({ role: 'user', text: text.slice(0, 300) }, { role: 'assistant', text: answer });
+  renderAi();
+}
 function aiSend(text) {
   text = String(text || '').trim(); var m = S.ai;
   if (m.busy) return; if (!text && !m.img) return;
-  if (!sampleCap) { toast('Ask AI works when Find & Found is opened inside Claude.'); return; }
+  if (!sampleCap) { if (text) sendPreparedHelp(text); return; }
   var img = m.img, imgUrl = m.imgUrl; m.img = null; m.imgUrl = '';
   m.msgs.push({ role: 'user', text: text || 'What is this? Find it in the app.', imgUrl: imgUrl });
   var reply = { role: 'assistant', text: '', cards: [], links: [] }; m.msgs.push(reply); m.busy = true; aiFound = []; m.links = []; m.draft = null;
@@ -3589,6 +3604,9 @@ function aiCardHtml(id) {
 }
 function aiMsgsHtml() {
   var m = S.ai;
+  if (!m.msgs.length && !sampleCap) return '<div class="aiempty"><b>Ask Find &amp; Found</b><div class="aisugg">' + PREPARED_HELP.map(function (entry) {
+    return '<button class="chip" data-a="aiq" data-q="' + esc(entry[0]) + '">' + esc(entry[0]) + '</button>';
+  }).join('') + '</div><p class="small muted">Enter a question without passwords or personal identifiers.</p></div>';
   if (!m.msgs.length) return '<div class="aiempty"><b>Ask me anything about Find &amp; Found</b><div class="aisugg">' + ['I lost a black wallet near Westlands', 'Find a 2-bedroom to let under KSh 50,000', 'Is it safe around the CBD tonight?', 'Nearest police station', 'I found a phone, what do I do?'].map(function (q) { return '<button class="chip" data-a="aiq" data-q="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</div><p class="small muted">Use the lens to search with a photo, or the mic to speak.</p></div>';
   return m.msgs.map(function (x, i) {
     var last = i === m.msgs.length - 1;
@@ -3599,13 +3617,15 @@ function aiMsgsHtml() {
   }).join('') + (m.busy ? '<div class="small muted aibusy">Searching the app…</div>' : '');
 }
 function aiScroll() { var b = $('aibody'); if (b) b.scrollTop = b.scrollHeight; }
-function renderAi() { var b = $('aibody'); if (S.modal && S.modal.type === 'ai' && b) { b.innerHTML = aiMsgsHtml(); aiScroll(); var pv = $('aipv'); if (pv) pv.innerHTML = S.ai.imgUrl ? '<img src="' + esc(S.ai.imgUrl) + '" alt="Photo to search"><button class="btn link sm" data-a="aiimgx">Remove</button>' : ''; var s = $('aisend'); if (s) s.disabled = S.ai.busy; var ai0 = $('ai-in'); if (ai0 && !S.ai.img) ai0.placeholder = 'Describe what you’re looking for…'; } else if (S.modal && S.modal.type === 'ai') renderModal(); }
+function renderAi() { var b = $('aibody'); if (S.modal && S.modal.type === 'ai' && b) { b.innerHTML = aiMsgsHtml(); aiScroll(); var pv = $('aipv'); if (pv) pv.innerHTML = S.ai.imgUrl ? '<img src="' + esc(S.ai.imgUrl) + '" alt="Photo to search"><button class="btn link sm" data-a="aiimgx">Remove</button>' : ''; var s = $('aisend'); if (s) s.disabled = S.ai.busy; var ai0 = $('ai-in'); if (ai0 && sampleCap && !S.ai.img) ai0.placeholder = 'Describe what you’re looking for…'; } else if (S.modal && S.modal.type === 'ai') renderModal(); }
 XMODAL.ai = function (m, head) {
+  if (!sampleCap) return '<div class="aihead"><h2 style="margin:0">Ask Find &amp; Found</h2><button class="btn sm" data-a="mclose" aria-label="Close">✕</button></div>' +
+    '<div id="aibody" class="aibody">' + aiMsgsHtml() + '</div>' +
+    '<form id="aiform" class="aiform"><input id="ai-in" maxlength="300" autocomplete="off" aria-label="Your question" placeholder="Ask a question"><button class="btn primary" id="aisend" type="submit">Send</button></form>';
   return '<div class="aihead"><div><h2 style="margin:0">Ask AI</h2><div class="small muted">Search Find &amp; Found by photo, voice or words</div></div><div class="row" style="gap:6px">' + (S.ai.msgs.length ? '<button class="btn sm" data-a="aiclear">New chat</button>' : '') + '<button class="btn sm" data-a="mclose" aria-label="Close">✕</button></div></div>' +
     '<div id="aibody" class="aibody">' + aiMsgsHtml() + '</div>' +
     '<div id="aipv" class="aipv">' + (S.ai.imgUrl ? '<img src="' + esc(S.ai.imgUrl) + '" alt="Photo to search"><button class="btn link sm" data-a="aiimgx">Remove</button>' : '') + '</div>' +
-    '<form id="aiform" class="aiform"><label class="aiic" title="Search with a photo" aria-label="Search with a photo">' + ic(I2.scan, 22, 2.2) + '<input type="file" id="ai-file" accept="image/*" hidden></label><button type="button" class="aiic" data-a="aimic" aria-label="Speak">' + ic(I2.mic, 22, 2.2) + '</button><input id="ai-in" autocomplete="off" placeholder="Describe what you’re looking for…"><button class="btn primary" id="aisend" type="submit"' + (S.ai.busy ? ' disabled' : '') + '>Send</button></form>' +
-    (sampleCap ? '' : '<div class="note warn">Ask AI uses Claude, so it works when this page is opened inside Claude.</div>');
+    '<form id="aiform" class="aiform"><label class="aiic" title="Search with a photo" aria-label="Search with a photo">' + ic(I2.scan, 22, 2.2) + '<input type="file" id="ai-file" accept="image/*" hidden></label><button type="button" class="aiic" data-a="aimic" aria-label="Speak">' + ic(I2.mic, 22, 2.2) + '</button><input id="ai-in" autocomplete="off" placeholder="Describe what you’re looking for…"><button class="btn primary" id="aisend" type="submit"' + (S.ai.busy ? ' disabled' : '') + '>Send</button></form>';
 };
 XAFTER.ai = function () { aiScroll(); var i = $('ai-in'); if (i && !('ontouchstart' in window)) i.focus(); };
 function openAi(opts) { openModal('ai'); if (opts && opts.lens) setTimeout(function () { var f = $('ai-file'); if (f) f.click(); }, 50); if (opts && opts.voice) aiVoice(); if (opts && opts.q) aiSend(opts.q); }
@@ -3667,7 +3687,7 @@ function contentHits(q) {
   });
   // the help types themselves: "police", "hospital", "mosque"...
   var lq = q.toLowerCase(); HELP_TYPES.forEach(function (t) { if (t[1].toLowerCase().indexOf(lq) >= 0 || t[2].indexOf(lq) >= 0 || lq.indexOf(t[0]) >= 0) { n++; if (!first) first = { a: 'helptype2', id: t[0] }; html += '<div class="sughd">Get help</div><button class="sug" data-a="helptype2" data-id="' + t[0] + '"><span class="b" style="font-size:14px">Nearest ' + esc(t[1].toLowerCase()) + '</span><span class="small muted">Places people added + Google Maps</span></button>'; } });
-  if (n) html += '<button class="sug aisug" data-a="aiq2" data-q="' + esc(q) + '"><span class="b" style="font-size:14px">Ask AI about “' + esc(q) + '”</span><span class="small muted">Search everything with Claude</span></button>';
+  if (n && sampleCap) html += '<button class="sug aisug" data-a="aiq2" data-q="' + esc(q) + '"><span class="b" style="font-size:14px">Ask AI about “' + esc(q) + '”</span><span class="small muted">Search everything with Claude</span></button>';
   return { n: n, html: html, first: first };
 }
 function matchesPlaceExactly(q, s) { return String(s.title || '').toLowerCase().indexOf(String(q).trim().toLowerCase()) === 0; }
